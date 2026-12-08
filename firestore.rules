@@ -2,26 +2,132 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Usuarios: cada quien lee su propio perfil, admin lee todos
+    // ── Funciones auxiliares ─────────────────────────────
+    function logueado() {
+      return request.auth != null;
+    }
+
+    // Perfil de quien hace la petición. Se lee en el SERVIDOR:
+    // el usuario no puede falsificar su rol ni su estado desde el navegador.
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    // Una cuenta desactivada por el admin pierde todos sus privilegios
+    function perfilActivo() {
+      return perfil().activo == true;
+    }
+
+    function esAdmin() {
+      return logueado() && perfilActivo() && perfil().rol == "administrador";
+    }
+
+    function esRepartidor() {
+      return logueado() && perfilActivo() && perfil().rol == "repartidor";
+    }
+
+    // ¿El cambio solo toca estos campos? (compara el documento antes vs después)
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    // ── USUARIOS ─────────────────────────────────────────
     match /usuarios/{uid} {
-      allow read:   if request.auth != null;
-      allow create: if request.auth != null
-                    && request.auth.uid == uid
-                    && request.resource.data.rol == "cliente";
-      allow update: if request.auth != null && request.auth.uid == uid;
+      // Cada quien lee su perfil; el admin lee todos (para listar repartidores)
+      allow read: if logueado() && (request.auth.uid == uid || esAdmin());
+
+      // Al registrarse: solo su propio perfil, SIEMPRE como "cliente" y con correo ULEAM.
+      // El admin puede crear perfiles de cualquier rol (alta de repartidores).
+      allow create: if
+        (logueado()
+          && request.auth.uid == uid
+          && request.resource.data.rol == "cliente"
+          && request.resource.data.activo == true
+          && request.resource.data.correo.matches(".*@uleam[.]edu[.]ec")
+          && request.resource.data.keys().hasOnly(
+               ["nombre", "apellido", "correo", "rol", "activo", "created_at"]))
+        || esAdmin();
+
+      // Cada quien solo puede cambiar nombre/apellido: NUNCA su rol ni su estado.
+      allow update: if
+        (logueado() && request.auth.uid == uid && soloCambia(["nombre", "apellido"]))
+        || esAdmin();
+
+      allow delete: if false;
     }
 
-    // Productos: todos los autenticados leen, solo admin escribe
+    // ── PRODUCTOS ────────────────────────────────────────
     match /productos/{doc} {
-      allow read:  if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if logueado();
+
+      // Solo el admin crea, edita o borra productos.
+      allow create, delete: if esAdmin();
+
+      // Cualquier usuario puede tocar ÚNICAMENTE el stock (lo hace la transacción
+      // al comprar o cancelar), y nunca dejarlo negativo. Precio y nombre: solo admin.
+      allow update: if esAdmin()
+        || (logueado() && perfilActivo()
+            && soloCambia(["stock_actual"])
+            && request.resource.data.stock_actual >= 0);
     }
 
-    // Pedidos: el cliente ve los suyos, todos los autenticados crean
-    match /pedidos/{doc} {
-      allow read:   if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
+    // ── PEDIDOS ──────────────────────────────────────────
+    match /pedidos/{pedidoId} {
+      // Cliente: los suyos · Repartidor: los asignados a él · Admin: todos
+      allow read: if logueado() && (
+        esAdmin()
+        || resource.data.cliente_id == request.auth.uid
+        || resource.data.repartidor_id == request.auth.uid);
+
+      // Crear: solo a nombre propio y siempre empezando en "pendiente"
+      allow create: if logueado() && perfilActivo()
+        && request.resource.data.cliente_id == request.auth.uid
+        && request.resource.data.estado == "pendiente"
+        && request.resource.data.repartidor_id == null;
+
+      allow update: if
+        // Admin: gestiona todo (el patrón State lo valida db.js)
+        esAdmin()
+
+        // Cliente dueño: SOLO puede cancelar un pedido que sigue pendiente
+        || (resource.data.cliente_id == request.auth.uid
+            && resource.data.estado == "pendiente"
+            && request.resource.data.estado == "cancelado"
+            && soloCambia(["estado", "historial"]))
+
+        // Repartidor asignado: solo avisa tiempo o marca "entregado" lo que va en camino
+        || (esRepartidor()
+            && resource.data.repartidor_id == request.auth.uid
+            && soloCambia(["estado", "historial", "tiempo_estimado_min"])
+            && (request.resource.data.estado == resource.data.estado
+                || (resource.data.estado == "en_camino"
+                    && request.resource.data.estado == "entregado")));
+
+      allow delete: if false;   // los pedidos nunca se borran (auditoría)
+    }
+
+    // ── ZONAS DE DELIVERY y CATEGORÍAS ───────────────────
+    match /zonas_delivery/{doc} {
+      allow read:  if logueado();
+      allow write: if esAdmin();
+    }
+
+    match /categorias/{doc} {
+      allow read:  if logueado();
+      allow write: if esAdmin();
+    }
+
+    // ── CUENTAS DE PAGO (a quién transferir) ──────────────
+    match /cuentas_pago/{doc} {
+      allow read:  if logueado();      // el cliente necesita ver a dónde transferir
+      allow write: if esAdmin();       // crear, editar y borrar: solo el admin
+    }
+
+    // ── BITÁCORA DE STOCK (append-only) ──────────────────
+    match /movimientos_stock/{doc} {
+      allow create: if logueado() && request.resource.data.usuario_id == request.auth.uid;
+      allow read:   if esAdmin();
+      allow update, delete: if false;   // nadie edita ni borra el rastro
     }
   }
 }

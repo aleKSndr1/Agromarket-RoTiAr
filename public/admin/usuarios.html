@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Usuarios — Admin</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <link rel="stylesheet" href="../css/style.css">
+</head><body>
+<div id="navbar" data-tipo="admin"></div>
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="fw-bold text-success mb-0">👥 Usuarios</h4>
+    <button class="btn btn-success" onclick="abrirNuevo()">
+      <i class="bi bi-person-plus"></i> Nuevo usuario
+    </button>
+  </div>
+
+  <div class="mb-3">
+    <select id="filtro-rol" class="form-select" style="max-width:220px" onchange="renderTabla()">
+      <option value="">Todos los roles</option>
+      <option value="cliente">Clientes</option>
+      <option value="repartidor">Repartidores</option>
+      <option value="administrador">Administradores</option>
+    </select>
+  </div>
+
+  <div class="card shadow-sm border-0">
+    <div id="tabla-usuarios" class="table-responsive">
+      <div class="p-4 text-center"><div class="spinner-border text-success"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: nuevo usuario -->
+<div class="modal fade" id="modal-usuario" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header bg-success text-white">
+      <h5 class="modal-title">Nuevo usuario</h5>
+      <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <div class="row g-2 mb-3">
+        <div class="col-6"><label class="form-label">Nombre *</label>
+          <input id="us-nombre" class="form-control" maxlength="40"></div>
+        <div class="col-6"><label class="form-label">Apellido *</label>
+          <input id="us-apellido" class="form-control" maxlength="40"></div>
+      </div>
+      <div class="mb-3"><label class="form-label">Correo institucional *</label>
+        <input type="email" id="us-correo" class="form-control" placeholder="usuario@uleam.edu.ec"
+               autocomplete="off"></div>
+      <div class="row g-2">
+        <div class="col-6"><label class="form-label">Rol</label>
+          <select id="us-rol" class="form-select">
+            <option value="repartidor">Repartidor</option>
+            <option value="cliente">Cliente</option>
+            <option value="administrador">Administrador</option>
+          </select></div>
+        <div class="col-6"><label class="form-label">Contraseña temporal *</label>
+          <input type="text" id="us-password" class="form-control" minlength="6"
+                 autocomplete="off" placeholder="mínimo 6"></div>
+      </div>
+      <small class="text-muted d-block mt-2">
+        Entrégale al usuario su correo y esta contraseña. Tu sesión no se cierra.</small>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-success" id="us-guardar" onclick="guardarUsuario()">Crear</button>
+    </div>
+  </div></div>
+</div>
+
+  <script src="../js/firebase-config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/navbar.js"></script>
+  <script src="../js/roles.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/db.js"></script>
+<script>
+  protegerPagina(["administrador"]);
+
+  const ETIQUETAS_ROL = { cliente: "Cliente", repartidor: "Repartidor", administrador: "Administrador" };
+  const COLOR_ROL = { cliente: "secondary", repartidor: "info", administrador: "success" };
+  let usuarios = [];
+
+  async function iniciarPagina() {
+    cargarNavbar();
+    await cargarUsuarios();
+  }
+
+  async function cargarUsuarios() {
+    usuarios = await listarUsuarios();
+    renderTabla();
+  }
+
+  const miId = () => auth.currentUser.uid;
+
+  // ── Tabla ───────────────────────────────────────────
+  function renderTabla() {
+    const filtro = document.getElementById("filtro-rol").value;
+    const visibles = usuarios.filter(u => !filtro || u.rol === filtro);
+    const el = document.getElementById("tabla-usuarios");
+
+    if (!visibles.length) {
+      el.innerHTML = `<p class="text-center text-muted p-4 mb-0">No hay usuarios.</p>`;
+      return;
+    }
+    el.innerHTML = `<table class="table mb-0 align-middle">
+      <thead class="table-success">
+        <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th class="text-center">Estado</th><th></th></tr>
+      </thead>
+      <tbody>${visibles.map(filaUsuario).join("")}</tbody>
+    </table>`;
+  }
+
+  function filaUsuario(u) {
+    const soyYo = u.id === miId();
+    return `<tr class="${u.activo ? "" : "table-secondary"}">
+      <td class="fw-semibold">${escaparHtml(u.nombreCompleto)} ${soyYo ? '<span class="badge bg-dark">tú</span>' : ""}</td>
+      <td><small>${escaparHtml(u.correo)}</small></td>
+      <td>${selectorRol(u, soyYo)}</td>
+      <td class="text-center">
+        <span class="badge bg-${u.activo ? "success" : "secondary"}">${u.activo ? "Activo" : "Desactivado"}</span>
+      </td>
+      <td class="text-end">
+        ${soyYo ? "" : `<button class="btn btn-sm btn-outline-secondary"
+            onclick="alternarActivo('${u.id}')">${u.activo ? "Desactivar" : "Activar"}</button>`}
+      </td>
+    </tr>`;
+  }
+
+  function selectorRol(u, soyYo) {
+    if (soyYo) return `<span class="badge bg-${COLOR_ROL[u.rol]}">${ETIQUETAS_ROL[u.rol]}</span>`;
+    return `<select class="form-select form-select-sm" style="min-width:140px"
+              onchange="cambiarRol('${u.id}', this)">
+      ${Object.entries(ETIQUETAS_ROL).map(([clave, etiqueta]) =>
+        `<option value="${clave}" ${clave === u.rol ? "selected" : ""}>${etiqueta}</option>`).join("")}
+    </select>`;
+  }
+
+  // ── Acciones ────────────────────────────────────────
+  async function cambiarRol(usuarioId, select) {
+    if (!confirm(`¿Cambiar el rol a "${ETIQUETAS_ROL[select.value]}"?`)) { renderTabla(); return; }
+    try {
+      await cambiarRolUsuario(usuarioId, select.value, miId());
+      mostrarToast("Rol actualizado ✓");
+      await cargarUsuarios();
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+      renderTabla();
+    }
+  }
+
+  async function alternarActivo(usuarioId) {
+    const u = usuarios.find(x => x.id === usuarioId);
+    try {
+      await cambiarEstadoUsuario(usuarioId, !u.activo, miId());
+      mostrarToast(u.activo ? "Cuenta desactivada" : "Cuenta activada ✓");
+      await cargarUsuarios();
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    }
+  }
+
+  // ── Crear usuario ───────────────────────────────────
+  function abrirNuevo() {
+    ["us-nombre", "us-apellido", "us-correo", "us-password"].forEach(id =>
+      document.getElementById(id).value = "");
+    document.getElementById("us-rol").value = "repartidor";
+    abrirModal("modal-usuario");
+  }
+
+  function validarNuevoUsuario(d) {
+    if (!d.nombre || !d.apellido) return "Completa nombre y apellido";
+    if (!d.correo.endsWith(DOMINIO)) return "El correo debe terminar en " + DOMINIO;
+    if (d.password.length < 6) return "La contraseña debe tener al menos 6 caracteres";
+    return null;
+  }
+
+  async function guardarUsuario() {
+    const datos = {
+      nombre:   document.getElementById("us-nombre").value.trim(),
+      apellido: document.getElementById("us-apellido").value.trim(),
+      correo:   document.getElementById("us-correo").value.trim().toLowerCase(),
+      rol:      document.getElementById("us-rol").value,
+      password: document.getElementById("us-password").value
+    };
+    const error = validarNuevoUsuario(datos);
+    if (error) { mostrarToast(error, "warning"); return; }
+
+    const boton = document.getElementById("us-guardar");
+    boton.disabled = true;
+    try {
+      await crearUsuarioPorAdmin(datos);
+      cerrarModal("modal-usuario");
+      mostrarToast(`${ETIQUETAS_ROL[datos.rol]} creado ✓`);
+      await cargarUsuarios();
+    } catch (e) {
+      const ya = e.code === "auth/email-already-in-use";
+      mostrarToast(ya ? "Ese correo ya está registrado" : escaparHtml(e.message), "danger");
+    } finally {
+      boton.disabled = false;
+    }
+  }
+</script>
+</body></html>

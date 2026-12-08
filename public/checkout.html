@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Confirmar pedido — Agro Market ULEAM</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head><body>
+<div id="navbar" data-tipo="cliente"></div>
+
+<div class="container py-4">
+  <h4 class="fw-bold text-success mb-4">📝 Confirmar pedido</h4>
+
+  <div class="row g-4">
+    <!-- Columna izquierda: formulario -->
+    <div class="col-lg-7">
+      <div class="card shadow-sm border-0 mb-3"><div class="card-body">
+        <h6 class="fw-bold">1. ¿Cómo lo recibes?</h6>
+        <div class="btn-group w-100 mb-3" role="group">
+          <input type="radio" class="btn-check" name="tipo" id="tipo-delivery" value="delivery" checked onchange="alCambiarTipo()">
+          <label class="btn btn-outline-success" for="tipo-delivery"><i class="bi bi-bicycle"></i> Delivery</label>
+          <input type="radio" class="btn-check" name="tipo" id="tipo-retiro" value="retiro" onchange="alCambiarTipo()">
+          <label class="btn btn-outline-success" for="tipo-retiro"><i class="bi bi-shop"></i> Retiro</label>
+        </div>
+
+        <div id="bloque-delivery">
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label small">Bloque</label>
+              <select id="zona" class="form-select" onchange="actualizarResumen()"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">Piso</label>
+              <select id="piso" class="form-select" onchange="cargarAulas()"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">Aula</label>
+              <select id="aula" class="form-select"></select>
+            </div>
+          </div>
+          <label class="form-label small mt-2">Referencia (opcional)</label>
+          <input id="referencia" class="form-control" maxlength="80" placeholder="Ej: junto a la puerta">
+        </div>
+        <p id="texto-retiro" class="text-muted mb-0 d-none">
+          Retiras tu pedido en el Agro Market. Te avisaremos cuando esté listo.</p>
+      </div></div>
+
+      <div class="card shadow-sm border-0 mb-3"><div class="card-body">
+        <h6 class="fw-bold">2. Forma de pago</h6>
+        <select id="forma-pago" class="form-select" onchange="alCambiarPago()"></select>
+        <small id="descripcion-pago" class="text-muted d-block mt-1"></small>
+        <div id="datos-transferencia" class="mt-3 d-none"></div>
+        <div id="campo-comprobante" class="mt-3 d-none">
+          <label class="form-label small">Comprobante de transferencia *</label>
+          <input type="file" id="comprobante" class="form-control" accept="image/*">
+        </div>
+      </div></div>
+
+      <div class="card shadow-sm border-0"><div class="card-body">
+        <h6 class="fw-bold">3. Notas (opcional)</h6>
+        <textarea id="notas" class="form-control" rows="2" maxlength="200"
+                  placeholder="Alguna indicación para el pedido"></textarea>
+      </div></div>
+    </div>
+
+    <!-- Columna derecha: resumen -->
+    <div class="col-lg-5">
+      <div class="card shadow-sm border-0"><div class="card-body">
+        <h6 class="fw-bold">Resumen</h6>
+        <div id="resumen-items" class="small"></div>
+        <hr>
+        <div class="d-flex justify-content-between"><span>Subtotal</span><span id="r-subtotal"></span></div>
+        <div class="d-flex justify-content-between"><span>Envío</span><span id="r-envio"></span></div>
+        <div class="d-flex justify-content-between fs-5 fw-bold text-success mt-2">
+          <span>Total</span><span id="r-total"></span></div>
+        <button id="btn-confirmar" class="btn btn-success w-100 mt-3" onclick="confirmarPedido()">
+          <i class="bi bi-check2-circle"></i> Confirmar pedido</button>
+        <a href="carrito.html" class="btn btn-link w-100">← Volver al carrito</a>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+  <script src="js/firebase-config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/navbar.js"></script>
+  <script src="js/roles.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/carrito.js"></script>
+  <script src="js/cloudinary.js"></script>
+  <script src="js/pagos.js"></script>
+<script>
+  protegerPagina(["cliente", "administrador"]);
+
+  const PISOS = [1, 2, 3];
+  const AULAS_POR_PISO = 8;      // aulas 101..108, 201..208, ...
+
+  let zonas = [];
+  let cuentasPago = [];                // las define el admin en Admin → Pagos
+  let cuentaElegidaId = null;          // banco que el cliente tocó
+  let items = [];
+
+  async function iniciarPagina() {
+    cargarNavbar();
+    items = listarItemsCarrito();
+    if (!items.length) { window.location.href = "/carrito.html"; return; }
+
+    zonas = await listarZonas();
+    cuentasPago = await listarCuentasPago();
+    cargarSelectZonas();
+    cargarSelectPisos();
+    cargarAulas();
+    cargarSelectPagos();
+    alCambiarTipo();
+    renderItemsResumen();
+  }
+
+  // ── Selectores ──────────────────────────────────────
+  function cargarSelectZonas() {
+    const select = document.getElementById("zona");
+    select.innerHTML = zonas.length
+      ? zonas.map(z => `<option value="${z.id}">${escaparHtml(z.nombre)} (+${fmt(z.tarifa)})</option>`).join("")
+      : `<option value="">Sin zonas (el admin debe cargarlas)</option>`;
+  }
+
+  function cargarSelectPisos() {
+    document.getElementById("piso").innerHTML =
+      PISOS.map(p => `<option value="${p}">Piso ${p}</option>`).join("");
+  }
+
+  function cargarAulas() {
+    const piso = document.getElementById("piso").value;
+    const aulas = Array.from({ length: AULAS_POR_PISO }, (_, i) => `${piso}0${i + 1}`);
+    document.getElementById("aula").innerHTML =
+      aulas.map(a => `<option value="${a}">Aula ${a}</option>`).join("");
+  }
+
+  // MOO: STRATEGY — el select se llena con las estrategias registradas
+  function cargarSelectPagos() {
+    const contexto = { cuentas: cuentasPago };
+    document.getElementById("forma-pago").innerHTML = Object.values(ESTRATEGIAS_PAGO)
+      .map(e => e.estaDisponible(contexto)
+        ? `<option value="${e.clave}">${e.etiqueta}</option>`
+        : `<option value="${e.clave}" disabled>${e.etiqueta} (aún no disponible)</option>`).join("");
+    alCambiarPago();
+  }
+
+  // ── Eventos de la interfaz ──────────────────────────
+  function tipoSeleccionado() {
+    return document.querySelector("input[name=tipo]:checked").value;
+  }
+
+  function alCambiarTipo() {
+    const esDelivery = tipoSeleccionado() === "delivery";
+    document.getElementById("bloque-delivery").classList.toggle("d-none", !esDelivery);
+    document.getElementById("texto-retiro").classList.toggle("d-none", esDelivery);
+    actualizarResumen();
+  }
+
+  function alCambiarPago() {
+    const estrategia = ESTRATEGIAS_PAGO[document.getElementById("forma-pago").value];
+    document.getElementById("descripcion-pago").textContent = estrategia.descripcion;
+    document.getElementById("campo-comprobante")
+      .classList.toggle("d-none", !estrategia.requiereComprobante);
+    renderCuentaTransferencia();
+  }
+
+  const cuentaElegida = () => cuentasPago.find(c => c.id === cuentaElegidaId) || null;
+
+  /** Si elige transferencia: muestra los bancos disponibles y, al tocar uno, sus datos. */
+  function renderCuentaTransferencia() {
+    const estrategia = ESTRATEGIAS_PAGO[document.getElementById("forma-pago").value];
+    const panel = document.getElementById("datos-transferencia");
+    panel.classList.toggle("d-none", !estrategia.requiereComprobante);
+    if (!estrategia.requiereComprobante) return;
+
+    if (cuentasPago.length === 1) cuentaElegidaId = cuentasPago[0].id;   // única opción: ya elegida
+
+    panel.innerHTML = `
+      <div class="fw-semibold mb-2">🏦 ¿A qué banco vas a transferir?</div>
+      <div class="d-flex flex-wrap gap-2 mb-2">${cuentasPago.map(botonBanco).join("")}</div>
+      ${cuentaElegida()
+        ? detalleCuenta(cuentaElegida())
+        : `<small class="text-muted">Toca un banco para ver los datos de la cuenta.</small>`}`;
+  }
+
+  function botonBanco(cuenta) {
+    const activo = cuenta.id === cuentaElegidaId;
+    return `<button type="button" class="btn ${activo ? "btn-primary" : "btn-outline-primary"}"
+              onclick="elegirCuenta('${cuenta.id}')">🏦 ${escaparHtml(cuenta.banco)}</button>`;
+  }
+
+  function detalleCuenta(c) {
+    const monto = calcularSubtotal(items) + calcularTarifaEnvio();
+    const fila = (titulo, valor) => valor
+      ? `<div>${titulo}: <strong>${escaparHtml(valor)}</strong></div>` : "";
+    const filaCopiable = (titulo, valor, campo) => valor
+      ? `<div>${titulo}: <strong>${escaparHtml(valor)}</strong>
+           <button type="button" class="btn btn-sm btn-outline-secondary py-0 ms-1"
+                   onclick="copiarDato('${campo}')"><i class="bi bi-clipboard"></i> Copiar</button></div>`
+      : "";
+
+    return `<div class="alert alert-info mb-0">
+      ${fila("Banco", c.banco)}
+      ${fila("Tipo de cuenta", c.tipo_cuenta)}
+      ${filaCopiable("N° de cuenta", c.numero_cuenta, "numero_cuenta")}
+      ${fila("A nombre de", c.titular)}
+      ${filaCopiable("Cédula / RUC", c.identificacion, "identificacion")}
+      <div class="mt-1">Monto a transferir: <strong class="text-success">${fmt(monto)}</strong></div>
+      ${c.instrucciones
+        ? `<div class="small mt-1" style="white-space:pre-line">${escaparHtml(c.instrucciones)}</div>` : ""}
+    </div>`;
+  }
+
+  function elegirCuenta(cuentaId) {
+    cuentaElegidaId = cuentaId;
+    renderCuentaTransferencia();
+  }
+
+  function copiarDato(campo) {
+    const cuenta = cuentaElegida();
+    if (cuenta) copiarTexto(cuenta[campo], "Copiado ✓");
+  }
+
+  // ── Resumen ─────────────────────────────────────────
+  function renderItemsResumen() {
+    document.getElementById("resumen-items").innerHTML = items.map(i => `
+      <div class="d-flex justify-content-between">
+        <span>${i.cantidad} × ${escaparHtml(i.nombre)}</span>
+        <span>${fmt(i.precio * i.cantidad)}</span>
+      </div>`).join("");
+    actualizarResumen();
+  }
+
+  function calcularTarifaEnvio() {
+    if (tipoSeleccionado() !== "delivery") return 0;
+    const zona = zonas.find(z => z.id === document.getElementById("zona").value);
+    return zona ? zona.tarifa : 0;
+  }
+
+  function actualizarResumen() {
+    const subtotal = calcularSubtotal(items);
+    const envio = calcularTarifaEnvio();
+    document.getElementById("r-subtotal").textContent = fmt(subtotal);
+    document.getElementById("r-envio").textContent = fmt(envio);
+    document.getElementById("r-total").textContent = fmt(subtotal + envio);
+    if (document.getElementById("forma-pago").options.length) renderCuentaTransferencia();
+  }
+
+  // ── Confirmar ───────────────────────────────────────
+  /** Arma el texto de ubicación: "Bloque A — Piso 1 — Aula 101 (referencia)" */
+  function construirDireccion() {
+    if (tipoSeleccionado() === "retiro") return "Retiro en el Agro Market";
+    const zona = zonas.find(z => z.id === document.getElementById("zona").value);
+    const piso = document.getElementById("piso").value;
+    const aula = document.getElementById("aula").value;
+    const referencia = document.getElementById("referencia").value.trim();
+    return `${zona.nombre} — Piso ${piso} — Aula ${aula}` +
+           (referencia ? ` (${referencia})` : "");
+  }
+
+  function validarFormulario() {
+    if (tipoSeleccionado() === "delivery" && !zonas.length) {
+      return "No hay zonas de delivery cargadas. Pide al administrador que las cargue.";
+    }
+    return null;
+  }
+
+  async function confirmarPedido() {
+    const error = validarFormulario();
+    if (error) { mostrarToast(error, "warning"); return; }
+
+    const boton = document.getElementById("btn-confirmar");
+    boton.disabled = true;
+    boton.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Procesando...`;
+
+    try {
+      const usuario = await obtenerUsuario(auth.currentUser.uid);
+      const esDelivery = tipoSeleccionado() === "delivery";
+
+      // MOO: STRATEGY — se elige la estrategia y se ejecuta; el flujo no cambia
+      const estrategia = ESTRATEGIAS_PAGO[document.getElementById("forma-pago").value];
+      const pago = await estrategia.procesar({
+        archivo: document.getElementById("comprobante").files[0] || null,
+        cuenta:  cuentaElegida()
+      });
+
+      await crearPedido({
+        cliente_id:        usuario.id,
+        cliente_nombre:    `${usuario.nombre} ${usuario.apellido}`,
+        tipo:              tipoSeleccionado(),
+        zona_id:           esDelivery ? document.getElementById("zona").value : null,
+        direccion_entrega: construirDireccion(),
+        notas:             document.getElementById("notas").value.trim(),
+        repartidor_id:     null,
+        ...pago            // forma_pago + comprobante_url
+      }, items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad })));
+
+      vaciarCarrito();
+      window.location.href = "/mis-pedidos.html";
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+      boton.disabled = false;
+      boton.innerHTML = `<i class="bi bi-check2-circle"></i> Confirmar pedido`;
+    }
+  }
+</script>
+</body></html>

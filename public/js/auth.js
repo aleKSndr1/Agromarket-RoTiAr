@@ -8,10 +8,11 @@
 // comportamiento según el objeto (rol) que lo invoca.
 // ═══════════════════════════════════════════════════════
 
-// Obtener datos del usuario desde Firestore
+// Obtener el usuario desde Firestore como OBJETO de su clase
+// (Cliente, Administrador o Repartidor — ver roles.js).
 async function obtenerUsuario(uid) {
   const doc = await db.collection("usuarios").doc(uid).get();
-  return doc.exists ? { id: doc.id, ...doc.data() } : null;
+  return doc.exists ? Usuario.desdeDocumento(doc.id, doc.data()) : null;
 }
 
 // Proteger páginas según rol
@@ -26,8 +27,18 @@ function protegerPagina(rolesPermitidos = []) {
     }
     if (rolesPermitidos.length > 0) {
       const datos = await obtenerUsuario(user.uid);
-      if (!datos || !rolesPermitidos.includes(datos.rol)) {
-        window.location.href = "/catalogo.html";
+      if (!datos) {            // cuenta sin perfil en Firestore → no dejar en bucle
+        cerrarSesion();
+        return;
+      }
+      if (!datos.activo) {     // cuenta desactivada por el administrador
+        sessionStorage.setItem("aviso_login", "Tu cuenta está desactivada. Habla con el administrador.");
+        cerrarSesion();
+        return;
+      }
+      if (!datos.puedeAcceder(rolesPermitidos)) {
+        // POLIMORFISMO: cada tipo de usuario sabe cuál es SU página de inicio
+        window.location.href = datos.rutaInicial();
         return;
       }
     }
@@ -50,7 +61,7 @@ document.addEventListener("keydown", async (e) => {
     const user = auth.currentUser;
     if (!user) return;
     const datos = await obtenerUsuario(user.uid);
-    if (datos && datos.rol === "administrador") {
+    if (datos && datos.tienePermiso("acceder_panel_admin")) {
       window.location.href = "/admin/dashboard.html";
     }
   }

@@ -20,11 +20,11 @@
     <div id="error-msg" class="alert alert-danger d-none"></div>
     <div class="mb-3">
       <label class="form-label">Correo institucional</label>
-      <input type="email" id="correo" class="form-control" placeholder="usuario@uleam.edu.ec">
+      <input type="email" id="correo" class="form-control" autocomplete="username" placeholder="usuario@uleam.edu.ec">
     </div>
     <div class="mb-3">
       <label class="form-label">Contraseña</label>
-      <input type="password" id="password" class="form-control">
+      <input type="password" id="password" class="form-control" autocomplete="current-password">
     </div>
     <button class="btn btn-success w-100 fw-bold" onclick="iniciarSesion()">
       <i class="bi bi-box-arrow-in-right"></i> Ingresar
@@ -35,35 +35,72 @@
   </div>
 </div>
   <script src="js/firebase-config.js"></script>
+  <script src="js/roles.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/db.js"></script>
 <script>
-  // Si ya hay sesión activa, redirigir según rol
+  const MENSAJES_ERROR = {
+    "auth/invalid-credential":     "Correo o contraseña incorrectos.",
+    "auth/wrong-password":         "Correo o contraseña incorrectos.",
+    "auth/user-not-found":         "Correo o contraseña incorrectos.",
+    "auth/invalid-email":          "El correo no es válido.",
+    "auth/user-disabled":          "Esta cuenta está deshabilitada.",
+    "auth/too-many-requests":      "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.",
+    "auth/network-request-failed": "No hay conexión con el servidor. Revisa tu internet o desactiva el bloqueador (Brave Shields) para este sitio."
+  };
+
+  function mostrarError(texto) {
+    const errEl = document.getElementById("error-msg");
+    errEl.textContent = texto;
+    errEl.classList.remove("d-none");
+  }
+
+  // Si ya hay sesión activa, redirigir según el rol del usuario
   auth.onAuthStateChanged(async (user) => {
     if (!user) return;
-    const datos = await obtenerUsuario(user.uid);
-    if (!datos) return;
-    if (datos.rol === "administrador") window.location.href = "admin/dashboard.html";
-    else window.location.href = "catalogo.html";
+    try {
+      const usuario = await obtenerUsuario(user.uid);
+      if (!usuario) {                       // cuenta sin perfil válido
+        await auth.signOut();
+        mostrarError("Tu cuenta no tiene un perfil válido. Regístrate de nuevo.");
+        return;
+      }
+      if (!usuario.activo) {
+        await auth.signOut();
+        mostrarError("Tu cuenta está desactivada. Habla con el administrador.");
+        return;
+      }
+      window.location.href = usuario.rutaInicial();
+    } catch (e) {
+      console.error(e);
+      mostrarError("No se pudo cargar tu perfil (" + (e.code || e.message) + ").");
+    }
   });
+
+  // Aviso dejado por otra página (ej: cuenta desactivada)
+  const avisoPendiente = sessionStorage.getItem("aviso_login");
+  if (avisoPendiente) {
+    sessionStorage.removeItem("aviso_login");
+    mostrarError(avisoPendiente);
+  }
 
   async function iniciarSesion() {
     const correo   = document.getElementById("correo").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
-    const errEl    = document.getElementById("error-msg");
-    errEl.classList.add("d-none");
+    document.getElementById("error-msg").classList.add("d-none");
 
     if (!correo.endsWith(DOMINIO)) {
-      errEl.textContent = "Solo se permiten correos " + DOMINIO;
-      errEl.classList.remove("d-none"); return;
+      mostrarError("Solo se permiten correos " + DOMINIO);
+      return;
     }
     try {
       await auth.signInWithEmailAndPassword(correo, password);
-    } catch(e) {
-      errEl.textContent = "Correo o contraseña incorrectos.";
-      errEl.classList.remove("d-none");
+    } catch (e) {
+      console.error(e);
+      mostrarError(MENSAJES_ERROR[e.code] || "No se pudo iniciar sesión (" + e.code + ").");
     }
   }
-  document.addEventListener("keydown", e => { if(e.key==="Enter") iniciarSesion(); });
+
+  document.addEventListener("keydown", e => { if (e.key === "Enter") iniciarSesion(); });
 </script>
 </body></html>

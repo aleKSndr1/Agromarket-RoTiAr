@@ -9,30 +9,25 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* Descripción: 2 líneas; al hacer clic se despliega completa */
+    .desc-producto { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+                     overflow:hidden; cursor:pointer; }
+    .desc-producto.abierta { -webkit-line-clamp:unset; }
+  </style>
 </head><body>
-<nav class="navbar navbar-expand-lg navbar-dark" style="background-color:#1B5E20">
-  <div class="container">
-    <a class="navbar-brand fw-bold" href="catalogo.html">🌱 Agro Market ULEAM</a>
-    <div class="navbar-nav ms-auto">
-      <a class="nav-link text-white" href="mis-pedidos.html">
-        <i class="bi bi-bag-check"></i> Mis Pedidos</a>
-      <span class="nav-link text-white">
-        <i class="bi bi-person-circle"></i> <span id="usuario-nombre"></span></span>
-      <a class="nav-link text-white" href="#" onclick="cerrarSesion()">
-        <i class="bi bi-box-arrow-right"></i> Salir</a>
-    </div>
-  </div>
-</nav>
+<div id="navbar" data-tipo="cliente"></div>
 <div class="container py-4">
-  <h4 class="fw-bold text-success mb-4">🛒 Catálogo de Productos</h4>
+  <h4 class="fw-bold text-success mb-3">🛒 Catálogo de Productos</h4>
 
-  <!-- Búsqueda básica -->
-  <div class="mb-4">
-    <input type="text" id="busqueda" class="form-control" style="max-width:350px"
-           placeholder="Buscar producto..." oninput="filtrar()">
+  <div class="row g-2 mb-3 align-items-center">
+    <div class="col-md-4">
+      <input type="text" id="busqueda" class="form-control"
+             placeholder="Buscar producto..." oninput="renderProductos()">
+    </div>
+    <div class="col-md-8"><div id="filtro-categorias" class="d-flex flex-wrap gap-1"></div></div>
   </div>
 
-  <!-- Grid de productos -->
   <div id="productos-grid" class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
     <div class="col-12 text-center py-5">
       <div class="spinner-border text-success"></div>
@@ -42,70 +37,103 @@
 </div>
 
   <script src="js/firebase-config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/navbar.js"></script>
+  <script src="js/roles.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/carrito.js"></script>
 <script>
   // MOO: POLIMORFISMO — protegerPagina actúa según el rol
   protegerPagina(["cliente", "administrador"]);
 
-  let todosLosProductos = [];
+  let productos = [];
+  let categorias = [];
+  let categoriaActiva = "";          // "" = todas
 
   async function iniciarPagina() {
     cargarNavbar();
-    todosLosProductos = await listarProductos();
-    renderProductos(todosLosProductos);
+    categorias = await listarCategorias();
+    renderCategorias();
+    // TIEMPO REAL: si alguien compra, el stock cambia solo en todas las pantallas
+    escucharProductos((lista) => { productos = lista; renderProductos(); });
   }
 
-  function filtrar() {
-    const busqueda = document.getElementById("busqueda").value.toLowerCase();
-    const filtrados = todosLosProductos.filter(p =>
-      p.nombre.toLowerCase().includes(busqueda)
-    );
-    renderProductos(filtrados);
+  // ── Filtro por categoría ────────────────────────────
+  function renderCategorias() {
+    const el = document.getElementById("filtro-categorias");
+    if (!categorias.length) { el.innerHTML = ""; return; }
+
+    const boton = (id, texto) => `
+      <button class="btn btn-sm ${id === categoriaActiva ? "btn-success" : "btn-outline-success"}"
+              onclick="elegirCategoria('${id}')">${escaparHtml(texto)}</button>`;
+    el.innerHTML = boton("", "Todas") + categorias.map(c => boton(c.id, c.nombre)).join("");
   }
 
-  function renderProductos(productos) {
+  function elegirCategoria(categoriaId) {
+    categoriaActiva = categoriaId;
+    renderCategorias();
+    renderProductos();
+  }
+
+  function productosVisibles() {
+    const texto = document.getElementById("busqueda").value.toLowerCase();
+    return productos.filter(p =>
+      (!categoriaActiva || p.categoria_id === categoriaActiva) &&
+      p.nombre.toLowerCase().includes(texto));
+  }
+
+  // ── Tarjetas ────────────────────────────────────────
+  function renderProductos() {
     const grid = document.getElementById("productos-grid");
+    const visibles = productosVisibles();
 
-    if (productos.length === 0) {
+    if (!visibles.length) {
       grid.innerHTML = `<div class="col-12 text-center py-5">
         <p class="text-muted">No se encontraron productos.</p></div>`;
       return;
     }
-
-    grid.innerHTML = productos.map(p => `
-      <div class="col">
-        <div class="card h-100 shadow-sm border-0">
-          ${p.imagen_url
-            ? `<img src="${p.imagen_url}" class="card-img-top producto-img">`
-            : `<div class="producto-img bg-light d-flex align-items-center
-                         justify-content-center fs-1">🌿</div>`}
-          <div class="card-body p-2">
-            <h6 class="fw-bold mb-1">${p.nombre}</h6>
-            <div class="d-flex justify-content-between align-items-center">
-              <span class="text-success fw-bold">${fmt(p.precio)}</span>
-              <small class="text-muted">/${p.unidad || "unidad"}</small>
-            </div>
-            <small class="text-muted">Stock: ${p.stock_actual ?? 0}</small>
-          </div>
-          <div class="card-footer bg-white border-0 p-2">
-            ${(p.stock_actual ?? 0) > 0
-              ? `<button class="btn btn-success btn-sm w-100"
-                  onclick="agregarAlCarrito('${p.id}','${p.nombre}',${p.precio})">
-                  <i class="bi bi-cart-plus"></i> Agregar</button>`
-              : `<button class="btn btn-secondary btn-sm w-100" disabled>Sin stock</button>`
-            }
-          </div>
-        </div>
-      </div>`).join("");
+    grid.innerHTML = visibles.map(tarjetaProducto).join("");
   }
 
-  // Carrito simple en localStorage
-  function agregarAlCarrito(id, nombre, precio) {
-    const carrito = JSON.parse(localStorage.getItem("carrito") || "{}");
-    carrito[id] = { nombre, precio, cantidad: (carrito[id]?.cantidad || 0) + 1 };
-    localStorage.setItem("carrito", JSON.stringify(carrito));
-    mostrarToast(`${nombre} agregado al carrito ✓`);
+  function tarjetaProducto(p) {
+    const stock = p.stock_actual ?? 0;
+    return `
+      <div class="col">
+        <div class="card h-100 shadow-sm border-0">
+          ${htmlVisualProducto(p)}
+          <div class="card-body p-2">
+            <h6 class="fw-bold mb-1">${escaparHtml(p.nombre)}</h6>
+            ${p.descripcion
+              ? `<p class="desc-producto small text-muted mb-1" title="Clic para ver más"
+                    onclick="this.classList.toggle('abierta')">${escaparHtml(p.descripcion)}</p>`
+              : ""}
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="text-success fw-bold">${fmt(p.precio)}</span>
+              <small class="text-muted">/${escaparHtml(p.unidad || "unidad")}</small>
+            </div>
+            <small class="${stock <= 5 && stock > 0 ? "text-danger" : "text-muted"}">Stock: ${stock}</small>
+          </div>
+          <div class="card-footer bg-white border-0 p-2">
+            ${stock > 0
+              ? `<button class="btn btn-success btn-sm w-100"
+                  onclick="agregarAlCarrito('${p.id}')">
+                  <i class="bi bi-cart-plus"></i> Agregar</button>`
+              : `<button class="btn btn-secondary btn-sm w-100" disabled>Sin stock</button>`}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function agregarAlCarrito(productoId) {
+    const producto = productos.find(p => p.id === productoId);
+    if (!producto) return;
+
+    if (agregarProductoAlCarrito(producto)) {
+      mostrarToast(`${escaparHtml(producto.nombre)} agregado al carrito ✓`);
+    } else {
+      mostrarToast("No hay más unidades disponibles de este producto", "warning");
+    }
   }
 </script>
 </body></html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mis Entregas — Agro Market</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <link rel="stylesheet" href="../css/style.css">
+</head><body>
+<nav class="navbar navbar-dark" style="background-color:#1B5E20">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="entregas.html">🚚 Mis Entregas</a>
+    <div class="navbar-nav flex-row gap-3">
+      <span class="nav-link text-white"><i class="bi bi-person-circle"></i> <span id="usuario-nombre"></span></span>
+      <a class="nav-link text-white" href="#" onclick="cerrarSesion()">Salir</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container py-4" style="max-width:800px">
+  <div id="lista-entregas">
+    <div class="text-center py-5"><div class="spinner-border text-success"></div></div>
+  </div>
+</div>
+
+  <script src="../js/firebase-config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/roles.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/db.js"></script>
+<script>
+  // Incluye "administrador" para que el admin también pueda ver esta página
+  protegerPagina(["repartidor", "administrador"]);
+
+  const MINUTOS_ESTIMADOS = [5, 10, 15, 20, 30];
+  const ESTADOS_ACTIVOS = ["confirmado", "en_preparacion", "en_camino"];
+
+  function iniciarPagina() {
+    cargarNavbar();
+    escucharEntregasRepartidor(auth.currentUser.uid, renderEntregas);
+  }
+
+  function renderEntregas(pedidos) {
+    const activas = pedidos.filter(p => ESTADOS_ACTIVOS.includes(p.estado));
+    const entregadas = pedidos.filter(p => p.estado === "entregado").slice(0, 5);
+    const el = document.getElementById("lista-entregas");
+
+    el.innerHTML =
+      `<h5 class="fw-bold text-success mb-3">Pendientes (${activas.length})</h5>` +
+      (activas.length
+        ? activas.map(tarjetaEntrega).join("")
+        : `<p class="text-muted">No tienes entregas asignadas por ahora.</p>`) +
+      (entregadas.length
+        ? `<h6 class="fw-bold text-muted mt-4">Entregadas recientemente</h6>` +
+          entregadas.map(tarjetaResumen).join("")
+        : "");
+  }
+
+  function tarjetaEntrega(p) {
+    const lineas = (p.detalles || []).map(d =>
+      `<li>${d.cantidad} × ${escaparHtml(d.nombre_producto)}</li>`).join("");
+    const enCamino = p.estado === "en_camino";
+
+    return `
+      <div class="card shadow-sm border-0 mb-3"><div class="card-body">
+        <div class="d-flex justify-content-between">
+          <span class="badge bg-${enCamino ? "secondary" : "info"}">${ETIQUETAS_ESTADO[p.estado]}</span>
+          <small class="text-muted">#${p.id.slice(0, 6).toUpperCase()}</small>
+        </div>
+        <h5 class="fw-bold mt-2 mb-1"><i class="bi bi-geo-alt-fill text-danger"></i>
+            ${escaparHtml(p.direccion_entrega)}</h5>
+        <div class="text-muted small mb-2">Cliente: ${escaparHtml(p.cliente_nombre)}</div>
+        <ul class="small mb-2">${lineas}</ul>
+        ${p.notas ? `<div class="small mb-2"><strong>Notas:</strong> ${escaparHtml(p.notas)}</div>` : ""}
+        ${avisoCobro(p)}
+        ${enCamino ? controlesEnCamino(p)
+                   : `<div class="small text-muted">Espera a que el administrador marque el pedido "En camino".</div>`}
+      </div></div>`;
+  }
+
+  /** Efectivo: el repartidor cobra. Transferencia: ya fue verificada por el admin. */
+  function avisoCobro(p) {
+    return p.forma_pago === "efectivo"
+      ? `<div class="alert alert-warning py-2 mb-2">💵 Cobrar al entregar: <strong>${fmt(p.total)}</strong></div>`
+      : `<div class="alert alert-success py-2 mb-2">✅ Pagado por transferencia — no cobrar nada</div>`;
+  }
+
+  function controlesEnCamino(p) {
+    const botonesTiempo = MINUTOS_ESTIMADOS.map(min =>
+      `<button class="btn btn-sm ${p.tiempo_estimado_min === min ? "btn-secondary" : "btn-outline-secondary"}"
+               onclick="avisarTiempo('${p.id}', ${min})">${min} min</button>`).join("");
+
+    return `
+      <div class="mb-2">
+        <div class="small fw-semibold mb-1">Tiempo estimado:</div>
+        <div class="d-flex flex-wrap gap-1">${botonesTiempo}</div>
+      </div>
+      <button class="btn btn-success w-100" onclick="confirmarEntrega('${p.id}')">
+        <i class="bi bi-check2-circle"></i> Entregado</button>`;
+  }
+
+  function tarjetaResumen(p) {
+    return `<div class="card border-0 shadow-sm mb-2"><div class="card-body py-2 small">
+      <strong>#${p.id.slice(0, 6).toUpperCase()}</strong> — ${escaparHtml(p.direccion_entrega)}
+      <span class="float-end text-success">${fmt(p.total)}</span></div></div>`;
+  }
+
+  // ── Acciones ────────────────────────────────────────
+  async function avisarTiempo(pedidoId, minutos) {
+    try {
+      await notificarTiempoEstimado(pedidoId, minutos, auth.currentUser.uid);
+      mostrarToast(`Cliente avisado: llegas en ${minutos} min ✓`);
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    }
+  }
+
+  async function confirmarEntrega(pedidoId) {
+    if (!confirm("¿Confirmas que entregaste el pedido? Esta acción es definitiva.")) return;
+    try {
+      await cambiarEstado(pedidoId, "entregado", auth.currentUser.uid,
+                          "Entregado por el repartidor");
+      mostrarToast("Pedido entregado ✓");
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    }
+  }
+</script>
+</body></html>

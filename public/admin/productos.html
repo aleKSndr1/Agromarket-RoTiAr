@@ -10,55 +10,45 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="../css/style.css">
 </head><body>
-<nav class="navbar navbar-dark" style="background-color:#1B5E20">
-  <div class="container-fluid">
-    <a class="navbar-brand fw-bold" href="dashboard.html">⚙️ Admin — Agro Market</a>
-    <div class="navbar-nav flex-row gap-3">
-      <a class="nav-link text-white" href="dashboard.html">Dashboard</a>
-      <a class="nav-link text-white" href="productos.html">Productos</a>
-      <a class="nav-link text-white" href="pedidos.html">Pedidos</a>
-      <a class="nav-link text-white" href="../catalogo.html">Ver sitio</a>
-      <a class="nav-link text-white" href="#" onclick="cerrarSesion()">Salir</a>
-    </div>
-  </div>
-</nav>
+<div id="navbar" data-tipo="admin"></div>
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h4 class="fw-bold text-success mb-0">🌿 Productos</h4>
-    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevo">
+    <button class="btn btn-success" onclick="abrirNuevo()">
       <i class="bi bi-plus-lg"></i> Nuevo producto
     </button>
   </div>
   <div class="card shadow-sm border-0">
-    <div id="tabla-productos">
+    <div id="tabla-productos" class="table-responsive">
       <div class="p-4 text-center"><div class="spinner-border text-success"></div></div>
     </div>
   </div>
 </div>
 
-<!-- Modal nuevo producto -->
-<div class="modal fade" id="modalNuevo" tabindex="-1">
+<!-- Modal: crear / editar producto -->
+<div class="modal fade" id="modal-producto" tabindex="-1">
   <div class="modal-dialog"><div class="modal-content">
     <div class="modal-header bg-success text-white">
-      <h5 class="modal-title">Nuevo Producto</h5>
+      <h5 class="modal-title" id="pr-titulo"></h5>
       <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
     </div>
     <div class="modal-body">
+      <input type="hidden" id="pr-id">
       <div class="mb-3">
         <label class="form-label">Nombre *</label>
-        <input type="text" id="np-nombre" class="form-control">
+        <input type="text" id="pr-nombre" class="form-control" maxlength="60">
       </div>
       <div class="row g-2 mb-3">
         <div class="col-6">
           <label class="form-label">Precio *</label>
           <div class="input-group">
             <span class="input-group-text">$</span>
-            <input type="number" id="np-precio" class="form-control" step="0.01" min="0">
+            <input type="number" id="pr-precio" class="form-control" step="0.01" min="0">
           </div>
         </div>
         <div class="col-6">
           <label class="form-label">Unidad</label>
-          <select id="np-unidad" class="form-select">
+          <select id="pr-unidad" class="form-select">
             <option value="unidad">Unidad</option>
             <option value="kg">Kilogramo (kg)</option>
             <option value="lb">Libra (lb)</option>
@@ -68,89 +58,324 @@
         </div>
       </div>
       <div class="mb-3">
+        <label class="form-label">Categoría</label>
+        <select id="pr-categoria" class="form-select">
+          <option value="">Sin categoría</option>
+        </select>
+      </div>
+      <div class="mb-3" id="grupo-stock-inicial">
         <label class="form-label">Stock inicial</label>
-        <input type="number" id="np-stock" class="form-control" value="0" min="0">
+        <input type="number" id="pr-stock" class="form-control" value="0" min="0" step="1">
       </div>
       <div class="mb-3">
         <label class="form-label">Descripción</label>
-        <textarea id="np-desc" class="form-control" rows="2"></textarea>
+        <textarea id="pr-desc" class="form-control" rows="2" maxlength="150"></textarea>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Foto o emoji del producto</label>
+        <div class="d-flex align-items-center gap-3 mb-2">
+          <div id="pr-preview" class="rounded bg-light border d-flex align-items-center
+               justify-content-center overflow-hidden flex-shrink-0" style="width:110px;height:110px"></div>
+          <div class="flex-grow-1">
+            <input type="file" id="pr-img" class="form-control form-control-sm"
+                   accept="image/*" onchange="alElegirFoto()">
+            <button type="button" id="pr-quitar-foto" class="btn btn-sm btn-outline-danger mt-1 d-none"
+                    onclick="quitarFoto()"><i class="bi bi-trash"></i> Quitar foto</button>
+            <small class="text-muted d-block mt-1">Sube una foto (máx. 5 MB). Si no hay foto,
+              se muestra el emoji.</small>
+          </div>
+        </div>
+        <label class="form-label small mb-1">Emoji (cuando no hay foto)</label>
+        <div id="pr-emojis" class="d-flex flex-wrap gap-1"></div>
+        <input type="hidden" id="pr-emoji">
       </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-      <button class="btn btn-success" onclick="guardarProducto()">Guardar</button>
+      <button class="btn btn-success" id="pr-guardar" onclick="guardarProducto()">Guardar</button>
+    </div>
+  </div></div>
+</div>
+
+<!-- Modal: ajustar stock -->
+<div class="modal fade" id="modal-stock" tabindex="-1">
+  <div class="modal-dialog modal-sm"><div class="modal-content">
+    <div class="modal-header">
+      <h6 class="modal-title" id="st-titulo"></h6>
+      <button class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="st-id">
+      <p class="small text-muted mb-2" id="st-actual"></p>
+      <select id="st-tipo" class="form-select mb-2">
+        <option value="entrada">Entrada (suma stock)</option>
+        <option value="salida">Salida (resta stock)</option>
+      </select>
+      <input type="number" id="st-cantidad" class="form-control mb-2"
+             min="1" step="1" placeholder="Cantidad">
+      <input type="text" id="st-motivo" class="form-control" maxlength="80"
+             placeholder="Motivo (ej: reposición de la finca)">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-success btn-sm" onclick="guardarAjusteStock()">Aplicar</button>
     </div>
   </div></div>
 </div>
 
   <script src="../js/firebase-config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/navbar.js"></script>
+  <script src="../js/roles.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/db.js"></script>
+  <script src="../js/cloudinary.js"></script>
 <script>
   protegerPagina(["administrador"]);
 
+  let productos = [];
+  let categorias = [];      // todas (para mostrar el nombre aunque esté desactivada)
+
   async function iniciarPagina() {
     cargarNavbar();
-    cargarProductos();
+    categorias = await listarCategorias(false);
+    llenarSelectCategorias();
+    await cargarProductos();
   }
 
   async function cargarProductos() {
-    const snap = await db.collection("productos").orderBy("nombre").get();
-    const prods = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    const el = document.getElementById("tabla-productos");
+    productos = await listarTodosLosProductos();
+    renderTabla();
+  }
 
-    if (!prods.length) {
-      el.innerHTML = `<p class="text-center text-muted p-4">
-        No hay productos. Agrega el primero.</p>`;
+  const buscarProducto = (id) => productos.find(p => p.id === id);
+
+  // ── Foto y emoji del formulario ─────────────────────
+  let imagenActual = null;     // URL de la foto guardada del producto que se edita
+  let quitarImagen = false;    // el admin pidió quitarle la foto
+  let urlTemporal = null;      // vista previa de la foto recién elegida
+
+  function renderEmojis() {
+    const elegido = document.getElementById("pr-emoji").value;
+    document.getElementById("pr-emojis").innerHTML = EMOJIS_PRODUCTO.map(emoji => `
+      <button type="button" class="btn btn-sm px-2 py-0 fs-5
+              ${emoji === elegido ? "btn-success" : "btn-outline-secondary"}"
+              onclick="elegirEmoji('${emoji}')">${emoji}</button>`).join("");
+  }
+
+  function elegirEmoji(emoji) {
+    document.getElementById("pr-emoji").value = emoji;
+    renderEmojis();
+    renderVistaPrevia();
+  }
+
+  function renderVistaPrevia() {
+    const archivo = document.getElementById("pr-img").files[0];
+    if (urlTemporal) { URL.revokeObjectURL(urlTemporal); urlTemporal = null; }
+    if (archivo) urlTemporal = URL.createObjectURL(archivo);
+
+    const foto = urlTemporal || (imagenActual && !quitarImagen ? urlMiniatura(imagenActual, 220, 220) : null);
+    const emoji = document.getElementById("pr-emoji").value || EMOJI_PRODUCTO_POR_DEFECTO;
+    document.getElementById("pr-preview").innerHTML = foto
+      ? `<img src="${escaparHtml(foto)}" style="width:100%;height:100%;object-fit:cover" alt="">`
+      : `<span style="font-size:3.5rem">${emoji}</span>`;
+
+    // "Quitar foto" solo tiene sentido si el producto ya tiene una guardada
+    document.getElementById("pr-quitar-foto")
+      .classList.toggle("d-none", !(imagenActual && !quitarImagen && !archivo));
+  }
+
+  function alElegirFoto() {
+    const input = document.getElementById("pr-img");
+    const error = input.files[0] ? validarImagen(input.files[0]) : null;
+    if (error) { mostrarToast(error, "warning"); input.value = ""; }
+    quitarImagen = false;
+    renderVistaPrevia();
+  }
+
+  function quitarFoto() {
+    quitarImagen = true;
+    renderVistaPrevia();
+  }
+
+  function llenarSelectCategorias() {
+    document.getElementById("pr-categoria").innerHTML =
+      `<option value="">Sin categoría</option>` +
+      categorias.filter(c => c.activo)
+        .map(c => `<option value="${c.id}">${escaparHtml(c.nombre)}</option>`).join("");
+  }
+
+  function nombreCategoria(categoriaId) {
+    const categoria = categorias.find(c => c.id === categoriaId);
+    return categoria ? categoria.nombre : "";
+  }
+
+  // ── Tabla ───────────────────────────────────────────
+  function renderTabla() {
+    const el = document.getElementById("tabla-productos");
+    if (!productos.length) {
+      el.innerHTML = `<p class="text-center text-muted p-4 mb-0">No hay productos. Agrega el primero.</p>`;
       return;
     }
-
     el.innerHTML = `<table class="table mb-0 align-middle">
       <thead class="table-success">
         <tr><th>Producto</th><th>Precio</th><th class="text-center">Stock</th>
-            <th class="text-center">Estado</th></tr>
+            <th class="text-center">Estado</th><th></th></tr>
       </thead>
-      <tbody>
-        ${prods.map(p => `<tr>
-          <td>
-            <div class="fw-semibold">${p.nombre}</div>
-            <small class="text-muted">${p.descripcion || ""}</small>
-          </td>
-          <td class="fw-bold text-success">${fmt(p.precio)} /${p.unidad}</td>
-          <td class="text-center ${(p.stock_actual||0)<=0?"text-danger fw-bold":""}">
-            ${p.stock_actual ?? 0}
-          </td>
-          <td class="text-center">
-            <span class="badge bg-${p.activo?"success":"secondary"}">
-              ${p.activo ? "Activo" : "Inactivo"}
-            </span>
-          </td>
-        </tr>`).join("")}
-      </tbody>
+      <tbody>${productos.map(filaProducto).join("")}</tbody>
     </table>`;
   }
 
-  async function guardarProducto() {
-    const nombre = document.getElementById("np-nombre").value.trim();
-    const precio = parseFloat(document.getElementById("np-precio").value) || 0;
-    if (!nombre || precio <= 0) {
-      mostrarToast("Completa nombre y precio", "warning"); return;
+  function filaProducto(p) {
+    const stock = p.stock_actual ?? 0;
+    return `<tr class="${p.activo ? "" : "table-secondary"}">
+      <td><div class="d-flex align-items-center gap-2">
+        ${htmlMiniaturaProducto(p)}
+        <div>
+        <div class="fw-semibold">${escaparHtml(p.nombre)}</div>
+        ${p.categoria_id ? `<span class="badge bg-light text-dark border">${escaparHtml(nombreCategoria(p.categoria_id))}</span>` : ""}
+        <small class="text-muted">${escaparHtml(p.descripcion)}</small>
+        </div></div>
+      </td>
+      <td class="fw-bold text-success">${fmt(p.precio)} /${escaparHtml(p.unidad)}</td>
+      <td class="text-center ${stock <= 0 ? "text-danger fw-bold" : ""}">${stock}</td>
+      <td class="text-center">
+        <span class="badge bg-${p.activo ? "success" : "secondary"}">
+          ${p.activo ? "Activo" : "Inactivo"}</span>
+      </td>
+      <td class="text-end text-nowrap">
+        <button class="btn btn-sm btn-outline-success" onclick="abrirEditar('${p.id}')">
+          <i class="bi bi-pencil"></i> Editar</button>
+        <button class="btn btn-sm btn-outline-primary" onclick="abrirStock('${p.id}')">
+          <i class="bi bi-box-seam"></i> Stock</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="alternarActivo('${p.id}')">
+          ${p.activo ? "Desactivar" : "Activar"}</button>
+      </td>
+    </tr>`;
+  }
+
+  // ── Crear / editar ──────────────────────────────────
+  function abrirNuevo() {
+    document.getElementById("pr-titulo").textContent = "Nuevo producto";
+    document.getElementById("pr-id").value = "";
+    ["pr-nombre", "pr-precio", "pr-desc", "pr-img"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("pr-stock").value = "0";
+    document.getElementById("pr-unidad").value = "unidad";
+    document.getElementById("pr-categoria").value = "";
+    document.getElementById("grupo-stock-inicial").classList.remove("d-none");
+    imagenActual = null;
+    quitarImagen = false;
+    document.getElementById("pr-emoji").value = EMOJI_PRODUCTO_POR_DEFECTO;   // hojita por defecto
+    renderEmojis();
+    renderVistaPrevia();
+    abrirModal("modal-producto");
+  }
+
+  function abrirEditar(id) {
+    const p = buscarProducto(id);
+    document.getElementById("pr-titulo").textContent = "Editar producto";
+    document.getElementById("pr-id").value = id;
+    document.getElementById("pr-nombre").value = p.nombre;
+    document.getElementById("pr-precio").value = p.precio;
+    document.getElementById("pr-unidad").value = p.unidad || "unidad";
+    document.getElementById("pr-desc").value = p.descripcion || "";
+    document.getElementById("pr-categoria").value = p.categoria_id || "";
+    document.getElementById("pr-img").value = "";
+    // El stock no se edita aquí: se usa el botón "Stock" (queda en la bitácora)
+    document.getElementById("grupo-stock-inicial").classList.add("d-none");
+    imagenActual = p.imagen_url || null;
+    quitarImagen = false;
+    document.getElementById("pr-emoji").value = p.emoji || EMOJI_PRODUCTO_POR_DEFECTO;
+    renderEmojis();
+    renderVistaPrevia();
+    abrirModal("modal-producto");
+  }
+
+  function leerFormularioProducto() {
+    return {
+      nombre:      document.getElementById("pr-nombre").value.trim(),
+      precio:      parseFloat(document.getElementById("pr-precio").value),
+      unidad:      document.getElementById("pr-unidad").value,
+      descripcion: document.getElementById("pr-desc").value.trim(),
+      categoria_id: document.getElementById("pr-categoria").value || null,
+      emoji:       document.getElementById("pr-emoji").value || EMOJI_PRODUCTO_POR_DEFECTO
+    };
+  }
+
+  function validarProducto(datos, esNuevo, stockInicial) {
+    if (!datos.nombre) return "Escribe el nombre del producto";
+    if (!(datos.precio > 0)) return "El precio debe ser mayor que 0";
+    if (esNuevo && (!Number.isInteger(stockInicial) || stockInicial < 0)) {
+      return "El stock inicial debe ser un entero de 0 en adelante";
     }
-    await db.collection("productos").add({
-      nombre,
-      precio,
-      unidad:       document.getElementById("np-unidad").value,
-      descripcion:  document.getElementById("np-desc").value.trim(),
-      stock_actual: parseInt(document.getElementById("np-stock").value) || 0,
-      activo:       true,
-      created_at:   firebase.firestore.FieldValue.serverTimestamp()
-    });
-    bootstrap.Modal.getInstance(document.getElementById("modalNuevo")).hide();
-    mostrarToast("Producto creado ✓");
-    // Limpiar formulario
-    ["np-nombre","np-precio","np-stock","np-desc"].forEach(id =>
-      document.getElementById(id).value = "");
-    cargarProductos();
+    return null;
+  }
+
+  async function guardarProducto() {
+    const id = document.getElementById("pr-id").value;
+    const datos = leerFormularioProducto();
+    const stockInicial = parseFloat(document.getElementById("pr-stock").value);
+    const error = validarProducto(datos, !id, stockInicial);
+    if (error) { mostrarToast(error, "warning"); return; }
+
+    const boton = document.getElementById("pr-guardar");
+    boton.disabled = true;
+    try {
+      const archivo = document.getElementById("pr-img").files[0];
+      if (archivo)            datos.imagen_url = await subirImagen(archivo, "productos");
+      else if (quitarImagen)  datos.imagen_url = null;      // vuelve a mostrarse el emoji
+
+      if (id) {
+        await actualizarProducto(id, datos);
+      } else {
+        await crearProducto({ ...datos, stock_actual: stockInicial }, auth.currentUser.uid);
+      }
+      cerrarModal("modal-producto");
+      mostrarToast(id ? "Producto actualizado ✓" : "Producto creado ✓");
+      await cargarProductos();
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  async function alternarActivo(id) {
+    const p = buscarProducto(id);
+    try {
+      await actualizarProducto(id, { activo: !p.activo });
+      mostrarToast(p.activo ? "Producto desactivado" : "Producto activado ✓");
+      await cargarProductos();
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    }
+  }
+
+  // ── Ajuste de stock ─────────────────────────────────
+  function abrirStock(id) {
+    const p = buscarProducto(id);
+    document.getElementById("st-id").value = id;
+    document.getElementById("st-titulo").textContent = p.nombre;
+    document.getElementById("st-actual").textContent = `Stock actual: ${p.stock_actual ?? 0}`;
+    document.getElementById("st-tipo").value = "entrada";
+    document.getElementById("st-cantidad").value = "";
+    document.getElementById("st-motivo").value = "";
+    abrirModal("modal-stock");
+  }
+
+  async function guardarAjusteStock() {
+    const id = document.getElementById("st-id").value;
+    const tipo = document.getElementById("st-tipo").value;
+    const cantidad = parseFloat(document.getElementById("st-cantidad").value);
+    const motivo = document.getElementById("st-motivo").value.trim()
+      || (tipo === "entrada" ? "Reposición" : "Ajuste / merma");
+    try {
+      await ajustarStock(id, tipo, cantidad, motivo, auth.currentUser.uid);
+      cerrarModal("modal-stock");
+      mostrarToast("Stock actualizado ✓");
+      await cargarProductos();
+    } catch (e) {
+      mostrarToast(escaparHtml(e.message), "danger");
+    }
   }
 </script>
 </body></html>

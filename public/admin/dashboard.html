@@ -10,97 +10,110 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="../css/style.css">
 </head><body>
-<nav class="navbar navbar-dark" style="background-color:#1B5E20">
-  <div class="container-fluid">
-    <a class="navbar-brand fw-bold" href="dashboard.html"> Admin — Agro Market</a>
-    <div class="navbar-nav flex-row gap-3">
-      <a class="nav-link text-white" href="dashboard.html">Dashboard</a>
-      <a class="nav-link text-white" href="productos.html">Productos</a>
-      <a class="nav-link text-white" href="pedidos.html">Pedidos</a>
-      <a class="nav-link text-white" href="../catalogo.html">Ver sitio</a>
-      <a class="nav-link text-white" href="#" onclick="cerrarSesion()">Salir</a>
-    </div>
-  </div>
-</nav>
+<div id="navbar" data-tipo="admin"></div>
 <div class="container py-4">
-  <h4 class="fw-bold text-success mb-1">Dashboard</h4>
-  <p class="text-muted small mb-4">
-    Acceso oculto — atajo: <kbd>Ctrl+Shift+A</kbd>
-  </p>
+  <h4 class="fw-bold text-success mb-1">📊 Dashboard</h4>
+  <p class="text-muted small mb-4">Acceso oculto — atajo: <kbd>Ctrl+Shift+A</kbd> · Se actualiza solo</p>
 
-  <!-- Tarjetas de resumen -->
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-warning-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-pendientes">—</h3>
-        <small class="text-muted">Pendientes</small>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-success-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-entregados">—</h3>
-        <small class="text-muted">Entregados hoy</small>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-info-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-productos">—</h3>
-        <small class="text-muted">Productos activos</small>
-      </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card border-0 shadow-sm text-center p-3 bg-danger-subtle">
-        <div class="fs-2"></div>
-        <h3 class="fw-bold mb-0" id="cnt-sin-stock">—</h3>
-        <small class="text-muted">Sin stock</small>
-      </div>
-    </div>
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm text-center p-3 bg-warning-subtle">
+      <div class="fs-2">⏳</div><h3 class="fw-bold mb-0" id="m-pendientes">—</h3>
+      <small class="text-muted">Pendientes por confirmar</small></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm text-center p-3 bg-info-subtle">
+      <div class="fs-2">🚚</div><h3 class="fw-bold mb-0" id="m-en-curso">—</h3>
+      <small class="text-muted">En curso</small></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm text-center p-3 bg-success-subtle">
+      <div class="fs-2">✅</div><h3 class="fw-bold mb-0" id="m-entregados-hoy">—</h3>
+      <small class="text-muted">Entregados hoy · <span id="m-ventas-hoy">$0.00</span></small></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm text-center p-3 bg-success-subtle">
+      <div class="fs-2">💰</div><h3 class="fw-bold mb-0" id="m-ventas-totales">—</h3>
+      <small class="text-muted">Ventas totales (entregadas)</small></div></div>
   </div>
 
-  <!-- Accesos rápidos -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-4"><div class="card border-0 shadow-sm text-center p-3">
+      <h4 class="fw-bold mb-0" id="m-productos">—</h4><small class="text-muted">Productos activos</small></div></div>
+    <div class="col-6 col-md-4"><div class="card border-0 shadow-sm text-center p-3 bg-danger-subtle">
+      <h4 class="fw-bold mb-0" id="m-sin-stock">—</h4><small class="text-muted">Sin stock</small></div></div>
+    <div class="col-12 col-md-4"><div class="card border-0 shadow-sm text-center p-3 bg-warning-subtle">
+      <h4 class="fw-bold mb-0" id="m-stock-bajo">—</h4>
+      <small class="text-muted">Stock bajo (5 o menos)</small></div></div>
+  </div>
+
   <div class="row g-3">
-    <div class="col-md-4">
-      <a href="productos.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
-        <div class="fw-bold">Gestionar Productos</div>
-        <small class="text-muted">Agregar, editar y controlar stock</small>
-      </a>
-    </div>
-    <div class="col-md-4">
-      <a href="pedidos.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
-        <div class="fw-bold">Ver Pedidos</div>
-        <small class="text-muted">Confirmar y cambiar estados</small>
-      </a>
-    </div>
-    <div class="col-md-4">
-      <a href="../catalogo.html" class="card border-0 shadow-sm p-3 text-decoration-none text-dark d-block">
-        <div class="fs-3 mb-1"></div>
-        <div class="fw-bold">Ver como Cliente</div>
-        <small class="text-muted">Previsualizar el catálogo</small>
-      </a>
-    </div>
+    <div class="col-md-5"><div class="card border-0 shadow-sm"><div class="card-body">
+      <h6 class="fw-bold">Pedidos por estado</h6><div id="panel-estados"></div></div></div></div>
+    <div class="col-md-4"><div class="card border-0 shadow-sm"><div class="card-body">
+      <h6 class="fw-bold">Más pedidos (unidades)</h6><div id="panel-mas-pedidos"></div></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
+      <h6 class="fw-bold">Reponer pronto</h6><div id="panel-stock-bajo"></div></div></div></div>
   </div>
 </div>
+
   <script src="../js/firebase-config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/navbar.js"></script>
+  <script src="../js/roles.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/db.js"></script>
+  <script src="../js/metricas.js"></script>
 <script>
   // MOO: POLIMORFISMO — solo administradores pueden ver esto
   protegerPagina(["administrador"]);
 
-  async function iniciarPagina() {
+
+  function iniciarPagina() {
     cargarNavbar();
+    // Cada vez que cambia un pedido se recalculan las métricas (el stock también pudo cambiar)
+    escucharTodosLosPedidos(async (pedidos) => {
+      const productos = await listarTodosLosProductos();
+      pintarMetricas(calcularMetricas(pedidos, productos));
+    });
+  }
 
-    // Cargar métricas básicas
-    const [snapPedidos, snapProductos] = await Promise.all([
-      db.collection("pedidos").get(),
-      db.collection("productos").where("activo","==",true).get()
-    ]);
+  const poner = (id, valor) => document.getElementById(id).textContent = valor;
 
+  function pintarMetricas(m) {
+    poner("m-pendientes", m.pendientes);
+    poner("m-en-curso", m.enCurso);
+    poner("m-entregados-hoy", m.entregadosHoy);
+    poner("m-ventas-hoy", fmt(m.ventasHoy));
+    poner("m-ventas-totales", fmt(m.ventasTotales));
+    poner("m-productos", m.productosActivos);
+    poner("m-sin-stock", m.sinStock);
+    poner("m-stock-bajo", m.stockBajo.length);
+
+    pintarEstados(m.porEstado);
+    pintarMasPedidos(m.masPedidos);
+    pintarStockBajo(m.stockBajo);
+  }
+
+  function pintarEstados(porEstado) {
+    const total = Object.values(porEstado).reduce((a, b) => a + b, 0) || 1;
+    document.getElementById("panel-estados").innerHTML = Object.entries(porEstado).map(([estado, n]) => `
+      <div class="mb-2">
+        <div class="d-flex justify-content-between small">
+          <span>${ETIQUETAS_ESTADO[estado]}</span><strong>${n}</strong></div>
+        <div class="progress" style="height:6px">
+          <div class="progress-bar bg-${COLOR_ESTADO[estado]}" style="width:${(n / total) * 100}%"></div>
+        </div>
+      </div>`).join("");
+  }
+
+  function pintarMasPedidos(masPedidos) {
+    document.getElementById("panel-mas-pedidos").innerHTML = masPedidos.length
+      ? masPedidos.map(([nombre, unidades], i) => `
+          <div class="d-flex justify-content-between small mb-1">
+            <span>${i + 1}. ${escaparHtml(nombre)}</span><strong>${unidades}</strong></div>`).join("")
+      : `<small class="text-muted">Aún no hay pedidos.</small>`;
+  }
+
+  function pintarStockBajo(stockBajo) {
+    document.getElementById("panel-stock-bajo").innerHTML = stockBajo.length
+      ? stockBajo.map(p => `
+          <div class="d-flex justify-content-between small mb-1">
+            <span>${escaparHtml(p.nombre)}</span><strong class="text-danger">${p.stock_actual}</strong></div>`).join("")
+      : `<small class="text-muted">Todo con stock suficiente 👍</small>`;
   }
 </script>
 </body></html>
